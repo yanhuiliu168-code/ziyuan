@@ -14,7 +14,7 @@ $Root      = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SshKey    = Join-Path $env:USERPROFILE '.ssh\ziyuan_deploy'
 $SshTarget = 'root@182.61.46.247'
 $SshOpts   = @('-i', $SshKey, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes',
-               '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null')
+               '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR')
 $AppDir    = '/var/www/resource-depot'
 $SiteUrl   = 'http://182.61.46.247/'
 

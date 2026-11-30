@@ -12,6 +12,12 @@ $SshOpts   = @('-i', $SshKey, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes',
 $AppDir    = '/var/www/resource-depot'
 $SiteUrl   = 'http://182.61.46.247/'
 
+# 钩子运行时 PATH 会指向 Git 自带的工具，这里固定使用 Windows 自带程序
+$WinDir  = $env:SystemRoot
+$SshExe  = Join-Path $WinDir 'System32\OpenSSH\ssh.exe'
+$ScpExe  = Join-Path $WinDir 'System32\OpenSSH\scp.exe'
+$TarExe  = Join-Path $WinDir 'System32\tar.exe'
+
 Set-Location $Root
 
 function Write-Step([string]$Text) {
@@ -24,7 +30,7 @@ function Assert-LastExit([string]$What) {
 }
 
 function Invoke-Remote([string]$Command) {
-  & ssh @SshOpts $SshTarget $Command 2>&1 | Where-Object { $_ -notmatch 'close - IO is still pending' }
+  & $SshExe @SshOpts $SshTarget $Command 2>&1 | Where-Object { $_ -notmatch 'close - IO is still pending' }
   Assert-LastExit '远程命令'
 }
 
@@ -41,13 +47,13 @@ Write-Host '构建完成' -ForegroundColor Green
 Write-Step '2/3 上传到服务器'
 $tgz = Join-Path $env:TEMP 'zy-deploy-dist.tar.gz'
 if (Test-Path $tgz) { Remove-Item $tgz -Force }
-& tar -czf $tgz -C (Join-Path $Root 'frontend\dist') .
+& $TarExe -czf $tgz -C (Join-Path $Root 'frontend\dist') .
 Assert-LastExit '打包 dist'
 
-& scp @SshOpts $tgz "${SshTarget}:/tmp/zy-deploy-dist.tar.gz" 2>&1 | Where-Object { $_ -notmatch 'close - IO is still pending' }
+& $ScpExe @SshOpts $tgz "${SshTarget}:/tmp/zy-deploy-dist.tar.gz" 2>&1 | Where-Object { $_ -notmatch 'close - IO is still pending' }
 Assert-LastExit '上传前端产物'
 
-& scp @SshOpts `
+& $ScpExe @SshOpts `
   (Join-Path $Root 'server\index.js'), (Join-Path $Root 'server\db.js'),
   (Join-Path $Root 'server\package.json'), (Join-Path $Root 'server\package-lock.json') `
   "${SshTarget}:$AppDir/server/" 2>&1 | Where-Object { $_ -notmatch 'close - IO is still pending' }

@@ -50,8 +50,20 @@ if ($pending) {
 }
 
 $branch = (& git rev-parse --abbrev-ref HEAD).Trim()
-& git push origin $branch 2>&1 | ForEach-Object { Write-Host $_ }
-Assert-LastExit 'git push'
+$pushed = $false
+for ($i = 1; $i -le 3; $i++) {
+  & git push origin $branch 2>&1 | ForEach-Object { Write-Host $_ }
+  if ($LASTEXITCODE -eq 0) { $pushed = $true; break }
+  Write-Host "推送失败，第 $i 次重试..." -ForegroundColor Yellow
+  Start-Sleep -Seconds 3
+}
+if (-not $pushed) {
+  & git fetch origin $branch 2>&1 | Out-Null
+  $localHead  = (& git rev-parse HEAD).Trim()
+  $remoteHead = (& git rev-parse "origin/$branch").Trim()
+  if ($localHead -eq $remoteHead) { $pushed = $true }
+}
+if (-not $pushed) { throw 'git push 失败，请检查网络或 GitHub 凭据' }
 Write-Host "已推送到 origin/$branch" -ForegroundColor Green
 
 if ($SkipDeploy) {

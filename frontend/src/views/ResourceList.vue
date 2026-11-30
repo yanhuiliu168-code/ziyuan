@@ -128,10 +128,10 @@
                   </div>
                   <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 gap-2">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <PanIcon v-for="(pan, idx) in (r.pans || []).slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" />
+                      <PanIcon v-if="downloadEnabled" v-for="(pan, idx) in (r.pans || []).slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" />
                       <router-link v-for="tag in (r.tags || []).slice(0, 3)" :key="tag.id" :to="`/tag/${tag.id}`" class="tag">#{{ tag.name }}</router-link>
                     </div>
-                    <router-link :to="`/resource/${r.id}`" class="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-primary-500 text-white text-xs sm:text-sm font-semibold hover:bg-primary-600 shadow-sm shadow-primary-500/20 transition-all whitespace-nowrap">
+                    <router-link v-if="downloadEnabled" :to="`/resource/${r.id}`" class="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-primary-500 text-white text-xs sm:text-sm font-semibold hover:bg-primary-600 shadow-sm shadow-primary-500/20 transition-all whitespace-nowrap">
                       立即获取
                       <svg class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
                     </router-link>
@@ -158,7 +158,7 @@
                 </div>
                 <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-semibold backdrop-blur-md bg-slate-900/55 text-white">{{ r.category_name || '未分类' }}</span>
                 <div v-if="r.pans?.length" class="absolute bottom-2 right-2 flex items-center gap-1">
-                  <PanIcon v-for="(pan, idx) in r.pans.slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" class="ring-1 ring-white/80" />
+                  <PanIcon v-if="downloadEnabled" v-for="(pan, idx) in r.pans.slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" class="ring-1 ring-white/80" />
                 </div>
               </div>
               <div class="p-3.5 flex-1 flex flex-col">
@@ -220,6 +220,12 @@ const pageSize = 12
 const loading = ref(true)
 const viewMode = ref('list')
 const sort = ref(route.query.sort ? String(route.query.sort) : 'latest')
+const siteSettings = ref({})
+const downloadEnabled = computed(() => String(siteSettings.value.download_status ?? '1') !== '0')
+
+async function loadSiteSettings() {
+  try { const s = (await api.get('/settings/public')) || {}; siteSettings.value = s.settings || {} } catch (e) {}
+}
 
 const rawCategoryParam = computed(() => route.name === 'Category' ? route.params.id : null)
 const rawTagParam = computed(() => route.name === 'Tag' ? route.params.id : null)
@@ -277,6 +283,7 @@ watch(page, () => { loadResources(); window.scrollTo({ top: 0, behavior: 'smooth
 
 onMounted(async () => {
   await loadCategories()
+  loadSiteSettings()
   loadAdCards()
   loadResources()
 })

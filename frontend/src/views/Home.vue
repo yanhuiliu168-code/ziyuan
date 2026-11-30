@@ -177,7 +177,7 @@
                 </div>
 
                 <!-- 右下角网盘品牌图标预览 -->
-                <div v-if="r.pans?.length" class="absolute bottom-2 right-2 flex items-center gap-1">
+                <div v-if="downloadEnabled && r.pans?.length" class="absolute bottom-2 right-2 flex items-center gap-1">
                   <PanIcon v-for="(pan, idx) in r.pans.slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" class="shadow-sm ring-1 ring-white/80" />
                 </div>
               </div>
@@ -230,7 +230,7 @@
                 </div>
                 <div class="flex items-center justify-between pt-2.5 mt-2 border-t border-slate-100/80 gap-2">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <PanIcon v-for="(pan, idx) in (r.pans || []).slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" />
+                    <PanIcon v-if="downloadEnabled" v-for="(pan, idx) in (r.pans || []).slice(0, 3)" :key="idx" :name="pan.pan_type" :url="pan.url" :size="20" />
                     <span v-for="tag in (r.tags || []).slice(0, 3)" :key="tag.id" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px]">#{{ tag.name }}</span>
                   </div>
                   <router-link :to="`/resource/${r.id}`" class="text-xs font-semibold text-primary-600 hover:text-primary-700 shrink-0">
@@ -338,6 +338,7 @@ const links = ref([])
 const siteSettings = ref({})
 const showFriendLinks = ref(true)
 const loading = ref(true)
+const downloadEnabled = computed(() => String(siteSettings.value.download_status ?? '1') !== '0')
 
 const sort = ref('latest')
 const viewMode = ref('grid')

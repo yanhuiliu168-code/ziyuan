@@ -30,6 +30,25 @@
         </el-form>
       </el-tab-pane>
 
+      <el-tab-pane label="功能开关" name="feature">
+        <el-alert class="mb-5" type="info" :closable="false" show-icon>
+          <template #title><span class="font-semibold">前台功能开关</span></template>
+          <div class="text-sm">关闭后前台对应的功能区块会隐藏，后端接口也会同步做门禁，防止绕过前端直接获取数据。</div>
+        </el-alert>
+
+        <el-form :model="basic" label-width="180px" class="max-w-xl">
+          <el-form-item label="评论功能">
+            <el-switch v-model="basic.comment_status" :active-value="'1'" :inactive-value="'0'" />
+            <div class="text-xs text-slate-400 mt-1">关闭后前台资源详情页评论区隐藏，所有评论接口不再返回数据/禁止提交</div>
+          </el-form-item>
+
+          <el-form-item label="下载链接展示">
+            <el-switch v-model="basic.download_status" :active-value="'1'" :inactive-value="'0'" />
+            <div class="text-xs text-slate-400 mt-1">关闭后前台所有资源的网盘链接、复制按钮、下载按钮都不显示，后端接口也不会下发 pans 字段</div>
+          </el-form-item>
+        </el-form>
+      </el-tab-pane>
+
       <el-tab-pane label="访问限制" name="limit">
         <el-alert class="mb-5" type="info" :closable="false" show-icon>
           <template #title>
@@ -194,6 +213,8 @@ const basic = reactive({
   site_name: '', site_desc: '', site_icp: '', announcement: '', announcement_color: '#6c5ce7',
   community_status: '1', community_title: '', community_desc: '', community_link: '',
   friend_links_status: '1',
+  comment_status: '1',
+  download_status: '1',
   view_limit_status: '0',
   view_limit_free: 10,
   view_limit_ad1: 5,
@@ -218,6 +239,8 @@ async function load() {
   try {
     const data = await api.get('/settings')
     Object.assign(basic, data || {})
+    if (!basic.comment_status) basic.comment_status = '1'
+    if (!basic.download_status) basic.download_status = '1'
     if (!basic.view_limit_status) basic.view_limit_status = '0'
     if (!basic.view_limit_free) basic.view_limit_free = 10
     if (!basic.view_limit_ad1) basic.view_limit_ad1 = 5

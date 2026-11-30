@@ -324,6 +324,8 @@ async function start() {
   });
 
   function attachMetaToResources(list, includePans = true) {
+    const downloadEnabled = isSiteFeatureEnabled('download_status', true);
+    includePans = includePans && downloadEnabled;
     if (!list.length) return list;
     const ids = list.map(r => r.id);
     const placeholders = ids.map(() => '?').join(',');
@@ -532,7 +534,8 @@ async function start() {
 
     run('UPDATE resource SET views = views + 1 WHERE id = ?', [req.params.id]);
     const tags = query('SELECT t.* FROM tag t JOIN resource_tag rt ON t.id = rt.tag_id WHERE rt.resource_id = ?', [r.id]);
-    const pans = locked ? [] : query('SELECT * FROM resource_pan WHERE resource_id = ? AND status = 1 ORDER BY sort ASC', [r.id]);
+    const downloadEnabled = isSiteFeatureEnabled('download_status', true);
+    const pans = (locked || !downloadEnabled) ? [] : query('SELECT * FROM resource_pan WHERE resource_id = ? AND status = 1 ORDER BY sort ASC', [r.id]);
     const comments = query('SELECT * FROM comment WHERE resource_id = ? AND status = 1 ORDER BY created_at DESC', [r.id]);
     const prev = queryOne(
       'SELECT id, title FROM resource WHERE status = 1 AND (publish_time < ? OR (publish_time = ? AND id < ?)) ORDER BY publish_time DESC, id DESC LIMIT 1',
@@ -693,7 +696,15 @@ async function start() {
     res.json({ success: true });
   });
 
+  function isSiteFeatureEnabled(key, fallback = true) {
+    const row = queryOne('SELECT value FROM site_setting WHERE key = ?', [key]);
+    if (!row) return fallback;
+    return String(row.value) !== '0';
+  }
+
   app.get('/api/comments', (req, res) => {
+    const enabled = isSiteFeatureEnabled('comment_status', true);
+    if (!enabled) return res.json([]);
     const resource_id = req.query.resource_id;
     if (resource_id) {
       const comments = query('SELECT * FROM comment WHERE resource_id = ? AND status = 1 ORDER BY created_at DESC', [resource_id]);
@@ -704,6 +715,9 @@ async function start() {
   });
 
   app.post('/api/comments', (req, res) => {
+    if (!isSiteFeatureEnabled('comment_status', true)) {
+      return res.status(403).json({ error: '评论功能已关闭' });
+    }
     const { resource_id, nickname, email, content } = req.body;
     const cleanNick = String(nickname || '').trim();
     const cleanContent = String(content || '').trim();

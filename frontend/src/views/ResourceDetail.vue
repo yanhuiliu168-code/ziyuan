@@ -101,7 +101,7 @@
                   {{ formatViews(resource.views) }} 次浏览
                 </span>
                 <span v-if="quotaInfo.locked" class="text-secondary-500 font-medium">🔒 下载链接已锁定</span>
-                <span v-else class="text-emerald-600 font-medium">📦 共 {{ resource.pans?.length || 0 }} 份网盘</span>
+                <span v-if="downloadEnabled" class="text-emerald-600 font-medium">📦 共 {{ resource.pans?.length || 0 }} 份网盘</span>
               </div>
 
               <!-- 封面与相册 -->
@@ -128,7 +128,7 @@
             </article>
 
             <!-- 正文主下载区（现代化克制渐变 + 网盘网格排版） -->
-            <div v-if="resource.pans?.length || quotaInfo.locked" id="download-section"
+            <div v-if="downloadEnabled && (resource.pans?.length || quotaInfo.locked)" id="download-section"
               class="card overflow-hidden border-primary-200/80 shadow-lg shadow-primary-500/5">
               <div class="bg-gradient-to-r from-primary-600 via-indigo-600 to-violet-600 px-5 sm:px-6 py-4 flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center text-white shrink-0">
@@ -205,7 +205,7 @@
             </div>
 
             <!-- 评论区 -->
-            <section class="card p-5 sm:p-6">
+            <section v-if="commentsEnabled" class="card p-5 sm:p-6">
               <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2">
                 💬 资源评论 <span class="text-xs font-normal text-slate-400">({{ comments.length }})</span>
               </h3>
@@ -239,7 +239,7 @@
 
           <!-- 右侧 Sticky 吸附侧边栏 -->
           <aside class="w-full lg:w-80 shrink-0 space-y-5 lg:sticky lg:top-20">
-            <div class="card overflow-hidden border-primary-100">
+            <div v-if="downloadEnabled" class="card overflow-hidden border-primary-100">
               <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full" :class="quotaInfo.locked ? 'bg-amber-400' : 'bg-emerald-400'"></span>
@@ -402,8 +402,11 @@ const comments = ref([])
 const categories = ref([])
 const adCards = ref([])
 const hotResources = ref([])
+const siteSettings = ref({})
 const relatedResources = computed(() => (resource.value?.related?.length ? resource.value.related : hotResources.value))
 const form = ref({ nickname: '', content: '' })
+const commentsEnabled = computed(() => String(siteSettings.value.comment_status ?? '1') !== '0')
+const downloadEnabled = computed(() => String(siteSettings.value.download_status ?? '1') !== '0')
 
 const quotaInfo = ref({ enabled: false, remaining: -1, total: -1, viewed: 0, ad_count: 0, next_ad_grant: 5, locked: false })
 const quotaBanner = computed(() => {
@@ -522,6 +525,7 @@ async function loadSidebar() {
     adCards.value = cards || []
     hotResources.value = hot || []
     const s = (site && site.settings) || {}
+    siteSettings.value = s
     adLabel.value = providerLabel(s.ad_provider || 'simulation', false)
   } catch (e) {}
 }

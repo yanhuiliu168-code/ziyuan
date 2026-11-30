@@ -31,16 +31,25 @@
     <el-row :gutter="16" class="mt-4">
       <el-col :span="16">
         <div class="bg-white rounded-xl p-5 border border-slate-200/60">
-          <h3 class="font-bold text-slate-800 mb-4">📊 近7天访问趋势</h3>
-          <div class="flex items-end gap-3 h-40 px-2">
-            <div v-for="(d, i) in visitChart" :key="i" class="flex-1 flex flex-col items-center gap-1">
-              <div class="text-[10px] text-slate-400 font-medium">{{ d.visits }}</div>
-              <div class="w-full rounded-t bg-gradient-to-t from-primary-400 to-primary-500 transition-all"
-                :style="{ height: getBarHeight(d.visits) + '%' }"></div>
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-slate-800">📊 近7天访问趋势</h3>
+            <div class="flex items-center gap-4 text-xs text-slate-500">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-primary-500 inline-block"></span>总访问 (PV)</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block"></span>独立IP (UV)</span>
+            </div>
+          </div>
+          <div class="flex items-end gap-3 h-44 px-2">
+            <div v-for="(d, i) in visitChart" :key="i" class="flex-1 h-full flex flex-col justify-end items-center gap-1" :title="`${d.date}: PV ${d.visits} / UV ${d.ips}`">
+              <div class="text-[10px] text-slate-400 font-medium">{{ d.visits }}/{{ d.ips }}</div>
+              <div class="w-full flex-1 flex items-end justify-center gap-1">
+                <div class="w-5 max-w-[45%] rounded-t bg-gradient-to-t from-primary-400 to-primary-500 transition-all"
+                  :style="{ height: getBarHeight(d.visits) + '%' }"></div>
+                <div class="w-5 max-w-[45%] rounded-t bg-gradient-to-t from-sky-300 to-sky-400 transition-all"
+                  :style="{ height: getBarHeight(d.ips) + '%' }"></div>
+              </div>
               <div class="text-[11px] text-slate-500">{{ d.date }}</div>
             </div>
           </div>
-          <div class="mt-2 text-xs text-slate-400 text-center">总访问 / 独立IP</div>
         </div>
       </el-col>
       <el-col :span="8">
@@ -139,10 +148,8 @@ onMounted(async () => {
 
     visitChart.value = data.visit_chart || []
     recentVisits.value = data.recent_visits || []
-    recent.value = data.hot_resources || []
+    recent.value = data.recent_resources || data.hot_resources || []
+    comments.value = (data.recent_comments || []).slice(0, 5)
   } catch (e) { console.error(e) }
-  try {
-    comments.value = await api.get('/comments?limit=5') || []
-  } catch (e) {}
 })
 </script>

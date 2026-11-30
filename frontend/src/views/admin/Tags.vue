@@ -31,7 +31,7 @@ const list = ref([])
 const isEdit = ref(false)
 const form = reactive({ id: null, name: '' })
 
-async function load() { list.value = await api.get('/tags') || [] }
+async function load() { list.value = await api.get('/admin/tags') || [] }
 function edit(row) { Object.assign(form, row); isEdit.value = true }
 function reset() { Object.assign(form, { id: null, name: '' }); isEdit.value = false }
 async function save() {

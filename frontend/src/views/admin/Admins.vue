@@ -17,7 +17,7 @@
         <el-table-column prop="username" label="用户名" />
         <el-table-column prop="role" label="角色" width="120">
           <template #default="{ row }">
-            <el-tag v-if="row.role === 'super'" type="danger" size="small">超级管理员</el-tag>
+            <el-tag v-if="row.role === 'super_admin' || row.role === 'super'" type="danger" size="small">超级管理员</el-tag>
             <el-tag v-else size="small">管理员</el-tag>
           </template>
         </el-table-column>
@@ -26,7 +26,7 @@
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
             <el-button link type="warning" size="small" @click="resetPwd(row)">重置密码</el-button>
-            <el-button v-if="row.role !== 'super'" link type="danger" size="small" @click="remove(row)">删除</el-button>
+            <el-button v-if="row.role !== 'super_admin' && row.role !== 'super'" link type="danger" size="small" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

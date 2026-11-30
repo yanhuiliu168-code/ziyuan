@@ -37,7 +37,7 @@
     </div>
 
     <div class="bg-white rounded-xl border border-slate-200/60 overflow-hidden">
-      <el-table :data="list" stripe v-loading="loading" size="small" style="width: 100%">
+      <el-table :data="list" stripe v-loading="loading" size="small" style="width: 100%" @sort-change="onSort">
         <el-table-column label="序号" width="70" align="center">
           <template #default="{ $index }">
             <span class="text-xs font-mono text-slate-500">NO:{{ (page - 1) * pageSize + $index + 1 }}</span>
@@ -81,7 +81,7 @@
             <span class="text-[11px] text-slate-500 font-mono">{{ (row.publish_time || '—').slice(5, 16) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="views" label="浏览" width="70" sortable="custom" @sort-change="onSort">
+        <el-table-column prop="views" label="浏览" width="80" sortable="custom">
           <template #default="{ row }">
             <span class="text-slate-600 text-xs font-medium">{{ Number(row.views).toLocaleString() }}</span>
           </template>
@@ -130,6 +130,8 @@ const pageSize = ref(15)
 const total = ref(0)
 const loading = ref(false)
 const catStats = ref([])
+const sortBy = ref('')
+const sortOrder = ref('')
 
 const catTotal = computed(() => catStats.value.reduce((s, c) => s + (c.total || 0), 0))
 const catShown = computed(() => catStats.value.reduce((s, c) => s + (c.shown || 0), 0))
@@ -153,73 +155,114 @@ async function load() {
     const params = { page: page.value, page_size: pageSize.value }
     if (keyword.value) params.keyword = keyword.value
     if (categoryId.value) params.category_id = categoryId.value
-    if (statusFilter.value !== null && statusFilter.value !== undefined) params.status = statusFilter.value
+    if (statusFilter.value !== null && statusFilter.value !== undefined && statusFilter.value !== '') params.status = statusFilter.value
+    if (sortBy.value && sortOrder.value) {
+      params.sort_by = sortBy.value
+      params.sort_order = sortOrder.value
+    }
     const data = await api.get('/admin/resources', { params })
     list.value = data.list || []
     total.value = data.total || 0
-  } catch (e) { ElMessage.error(e) }
+  } catch (e) { ElMessage.error(e.message || '加载失败') }
   loading.value = false
 }
 
-async function moveUp(i) {
-  const cur = list.value[i], prev = list.value[i - 1]
-  const tmp = cur.sort
-  try {
+async function swapSort(idxA, idxB) {
+  const itemA = list.value[idxA]
+  const itemB = list.value[idxB]
+  let sortA = Number(itemA.sort) || 0
+  let sortB = Number(itemB.sort) || 0
+  if (sortA === sortB) {
+    // 当相邻两项排序值相同时，为当前页重排递增 sort 值再交换
+    const updates = list.value.map((r, idx) => {
+      let newSort = (idx + 1) * 10
+      if (idx === idxA) newSort = (idxB + 1) * 10
+      if (idx === idxB) newSort = (idxA + 1) * 10
+      return api.put(`/admin/resources/${r.id}`, { sort: newSort })
+    })
+    await Promise.all(updates)
+  } else {
     await Promise.all([
-      api.put(`/admin/resources/${cur.id}`, { sort: prev.sort }),
-      api.put(`/admin/resources/${prev.id}`, { sort: tmp })
+      api.put(`/admin/resources/${itemA.id}`, { sort: sortB }),
+      api.put(`/admin/resources/${itemB.id}`, { sort: sortA })
     ])
+  }
+}
+
+async function moveUp(i) {
+  try {
+    await swapSort(i, i - 1)
     ElMessage.success('已上移')
     load()
   } catch (e) { ElMessage.error('操作失败') }
 }
 
 async function moveDown(i) {
-  const cur = list.value[i], next = list.value[i + 1]
-  const tmp = cur.sort
   try {
-    await Promise.all([
-      api.put(`/admin/resources/${cur.id}`, { sort: next.sort }),
-      api.put(`/admin/resources/${next.id}`, { sort: tmp })
-    ])
+    await swapSort(i, i + 1)
     ElMessage.success('已下移')
     load()
   } catch (e) { ElMessage.error('操作失败') }
 }
 
 async function toggleTop(row) {
+  const nextVal = row.is_top ? 0 : 1
+  row.is_top = nextVal
   try {
     await api.put(`/admin/resources/${row.id}/toggle-top`)
-    ElMessage.success(row.is_top ? '已置顶' : '已取消置顶')
-  } catch (e) { row.is_top = row.is_top ? 0 : 1 }
+    ElMessage.success(nextVal ? '已置顶' : '已取消置顶')
+  } catch (e) {
+    row.is_top = nextVal ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+  }
 }
 
 async function toggleRecommend(row) {
+  const nextVal = row.is_recommend ? 0 : 1
+  row.is_recommend = nextVal
   try {
     await api.put(`/admin/resources/${row.id}/toggle-recommend`)
-    ElMessage.success(row.is_recommend ? '已标记推荐' : '已取消推荐')
-  } catch (e) { row.is_recommend = row.is_recommend ? 0 : 1 }
+    ElMessage.success(nextVal ? '已标记推荐' : '已取消推荐')
+  } catch (e) {
+    row.is_recommend = nextVal ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+  }
 }
 
 async function updateField(row, field, value) {
   try {
     await api.put(`/admin/resources/${row.id}`, { [field]: value })
-    if (field === 'status') ElMessage.success(value ? '已展示' : '已隐藏')
-    else if (field === 'sort') ElMessage.success('排序已更新')
+    if (field === 'status') {
+      ElMessage.success(value ? '已展示' : '已隐藏')
+      loadCatStats()
+    } else if (field === 'sort') {
+      ElMessage.success('排序已更新')
+    }
   } catch (e) { ElMessage.error('更新失败'); load() }
 }
 
-function onSort() { load() }
+function onSort({ prop, order }) {
+  if (!order) {
+    sortBy.value = ''
+    sortOrder.value = ''
+  } else {
+    sortBy.value = prop
+    sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
+  }
+  page.value = 1
+  load()
+}
 
 async function remove(row) {
   await ElMessageBox.confirm(`确定删除 "${row.title}" 吗？`, '提示', { type: 'warning' })
   await api.delete(`/admin/resources/${row.id}`)
   ElMessage.success('已删除')
+  loadCatStats()
   load()
 }
 
 onMounted(async () => {
-  categories.value = await api.get('/categories') || []
+  categories.value = await api.get('/admin/categories') || []
   loadCatStats()
   load()
 })

@@ -118,7 +118,7 @@ const emojiList = ['📁', '🎬', '📺', '🎮', '🎵', '📚', '💻', '📷
 
 function pickIcon(ic) { form.icon = ic; iconPopVisible.value = false }
 
-async function load() { list.value = await api.get('/categories') || [] }
+async function load() { list.value = await api.get('/admin/categories') || [] }
 
 function edit(row) { Object.assign(form, row); isEdit.value = true }
 function reset() { Object.assign(form, { id: null, name: '', alias: '', icon: 'FolderOpen', sort: 0, status: 1 }); isEdit.value = false }

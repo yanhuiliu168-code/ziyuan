@@ -6,7 +6,7 @@
           <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary-600 to-indigo-400 flex items-center justify-center text-white">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8"/></svg>
           </div>
-          <span class="text-slate-800 font-bold text-sm">资源仓库管理</span>
+          <span class="text-slate-800 font-bold text-sm">素材工坊管理</span>
         </div>
       </div>
       <el-menu :default-active="activeMenu" class="border-r-0 bg-white text-slate-700" active-text-color="#6c5ce7" background-color="transparent">
@@ -48,14 +48,37 @@
         </router-view>
       </el-main>
     </el-container>
+
+    <el-dialog v-model="profileVisible" title="个人信息与修改密码" width="420px">
+      <div class="mb-4 p-3 rounded-lg bg-slate-50 text-sm text-slate-600 space-y-1">
+        <div>当前账号：<b class="text-slate-800">{{ user?.username }}</b></div>
+        <div>角色权限：<el-tag size="small" :type="user?.role === 'super_admin' || user?.role === 'super' ? 'danger' : ''">{{ user?.role === 'super_admin' || user?.role === 'super' ? '超级管理员' : '管理员' }}</el-tag></div>
+      </div>
+      <el-form :model="pwdForm" label-width="80px">
+        <el-form-item label="原密码">
+          <el-input v-model="pwdForm.old_password" type="password" show-password placeholder="请输入当前密码" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="pwdForm.new_password" type="password" show-password placeholder="至少 6 位字符" />
+        </el-form-item>
+        <el-form-item label="确认密码">
+          <el-input v-model="pwdForm.confirm_password" type="password" show-password placeholder="再次输入新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="profileVisible = false">取消</el-button>
+        <el-button type="primary" :loading="pwdSaving" @click="submitChangePassword">保存新密码</el-button>
+      </template>
+    </el-dialog>
   </el-container>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { View, ArrowDown, Odometer, Box, Menu, PriceTag, ChatDotRound, Document, Link, Picture, Connection, Setting, User } from '@element-plus/icons-vue'
+import api from '@/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -74,21 +97,61 @@ const menus = [
   { path: '/admin/settings', title: '站点设置', icon: Setting }
 ]
 
-const activeMenu = computed(() => route.path)
-const currentTitle = computed(() => menus.find(m => route.path.startsWith(m.path) && m.path !== '/admin/resources')?.title || menus.find(m => route.path.startsWith('/admin/resources'))?.title || '')
+const activeMenu = computed(() => route.path.startsWith('/admin/resource') ? '/admin/resources' : route.path)
+const currentTitle = computed(() => {
+  if (route.path.startsWith('/admin/resource/')) return '编辑资源'
+  return menus.find(m => route.path.startsWith(m.path))?.title || '控制台'
+})
 
 const user = computed(() => {
   try { return JSON.parse(localStorage.getItem('admin_user') || 'null') } catch { return null }
 })
 
+const profileVisible = ref(false)
+const pwdSaving = ref(false)
+const pwdForm = reactive({ old_password: '', new_password: '', confirm_password: '' })
+
 function go(path) { router.push(path) }
 
 async function handleCommand(cmd) {
-  if (cmd === 'logout') {
+  if (cmd === 'profile') {
+    pwdForm.old_password = ''
+    pwdForm.new_password = ''
+    pwdForm.confirm_password = ''
+    profileVisible.value = true
+  } else if (cmd === 'logout') {
     await ElMessageBox.confirm('确定要退出登录吗？', '提示', { type: 'warning' })
     localStorage.removeItem('admin_token')
     localStorage.removeItem('admin_user')
     router.push('/admin/login')
+  }
+}
+
+async function submitChangePassword() {
+  if (!pwdForm.old_password || !pwdForm.new_password) {
+    return ElMessage.warning('请填写完整密码信息')
+  }
+  if (pwdForm.new_password.length < 6) {
+    return ElMessage.warning('新密码至少需要 6 位')
+  }
+  if (pwdForm.new_password !== pwdForm.confirm_password) {
+    return ElMessage.warning('两次输入的新密码不一致')
+  }
+  pwdSaving.value = true
+  try {
+    await api.post('/admin/change-password', {
+      old_password: pwdForm.old_password,
+      new_password: pwdForm.new_password
+    })
+    ElMessage.success('密码修改成功，请重新登录')
+    profileVisible.value = false
+    localStorage.removeItem('admin_token')
+    localStorage.removeItem('admin_user')
+    router.push('/admin/login')
+  } catch (e) {
+    ElMessage.error(e.message || '修改失败')
+  } finally {
+    pwdSaving.value = false
   }
 }
 </script>

@@ -4,20 +4,27 @@ const path = require('path');
 const fs = require('fs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
-const { initDB, query, run, queryOne, saveDB, md5 } = require('./db');
+const { initDB, query, run, queryOne, saveDB, syncCounts, md5 } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const JWT_SECRET = 'resource-depot-secret-key-2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'resource-depot-secret-key-2026';
 
 app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+const TRACKED_PV_PATTERNS = [
+  /^\/api\/resources$/,
+  /^\/api\/resources\/search$/,
+  /^\/api\/resources\/\d+$/,
+  /^\/api\/pages\/[^/]+$/
+];
+
 app.use((req, res, next) => {
-  if (req.path.startsWith('/api/admin')) return next();
-  if (req.path === '/favicon.ico') return next();
+  if (req.method !== 'GET') return next();
+  if (!TRACKED_PV_PATTERNS.some(re => re.test(req.path))) return next();
   const ip = req.headers['x-forwarded-for']?.split(',')[0].trim()
     || req.headers['x-real-ip']
     || req.ip
@@ -29,14 +36,27 @@ app.use((req, res, next) => {
   next();
 });
 
+const ALLOWED_UPLOAD_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4']);
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, path.join(__dirname, 'uploads')),
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
+    const ext = path.extname(file.originalname || '').toLowerCase();
     cb(null, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + ext);
   }
 });
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mimeOk = /^(image\/(jpeg|png|webp|gif)|video\/mp4)$/i.test(file.mimetype || '');
+    if (ALLOWED_UPLOAD_EXTS.has(ext) && mimeOk) {
+      cb(null, true);
+    } else {
+      cb(new Error('仅支持上传 jpg/png/webp/gif 图片或 mp4 视频'));
+    }
+  }
+});
 
 function auth(req, res, next) {
   const token = req.headers.authorization?.replace('Bearer ', '');
@@ -130,6 +150,46 @@ function detectPanName(url) {
   return '';
 }
 
+function buildPartialUpdate(body, allowedFields, transforms = {}) {
+  const setClauses = [];
+  const values = [];
+  for (const field of allowedFields) {
+    if (body[field] !== undefined) {
+      let val = body[field];
+      if (transforms[field]) val = transforms[field](val);
+      setClauses.push(`${field}=?`);
+      values.push(val);
+    }
+  }
+  return { setClauses, values };
+}
+
+function resolveTagIds(rawTags) {
+  const resolved = [];
+  for (const item of rawTags || []) {
+    if (item === null || item === undefined || item === '') continue;
+    if (typeof item === 'number' || /^\d+$/.test(String(item))) {
+      const idNum = Number(item);
+      const exists = queryOne('SELECT id FROM tag WHERE id = ?', [idNum]);
+      if (exists) {
+        resolved.push(idNum);
+        continue;
+      }
+    }
+    const name = String(item).trim();
+    if (!name) continue;
+    let existing = queryOne('SELECT id FROM tag WHERE name = ?', [name]);
+    if (!existing) {
+      run('INSERT INTO tag (name, sort, status) VALUES (?, 0, 1)', [name]);
+      existing = queryOne('SELECT last_insert_rowid() as id');
+    }
+    if (existing?.id) resolved.push(existing.id);
+  }
+  return [...new Set(resolved)];
+}
+
+const commentRateMap = new Map();
+
 function pruneAdSessions() {
   const now = Date.now();
   for (const [id, sess] of adSessions) {
@@ -207,8 +267,15 @@ async function start() {
   });
 
   app.put('/api/admin/categories/:id', auth, (req, res) => {
-    const { name, alias, icon, sort, status } = req.body;
-    run('UPDATE category SET name=?, alias=?, icon=?, sort=?, status=? WHERE id=?', [name, alias || '', icon || '', sort || 0, status !== undefined ? status : 1, req.params.id]);
+    const existing = queryOne('SELECT * FROM category WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: '分类不存在' });
+    const { setClauses, values } = buildPartialUpdate(req.body, ['name', 'alias', 'icon', 'sort', 'status'], {
+      sort: v => Number(v) || 0,
+      status: v => (v ? 1 : 0)
+    });
+    if (!setClauses.length) return res.json({ success: true });
+    values.push(req.params.id);
+    run(`UPDATE category SET ${setClauses.join(', ')} WHERE id=?`, values);
     res.json({ success: true });
   });
 
@@ -238,8 +305,15 @@ async function start() {
   });
 
   app.put('/api/admin/tags/:id', auth, (req, res) => {
-    const { name, sort, status } = req.body;
-    run('UPDATE tag SET name=?, sort=?, status=? WHERE id=?', [name, sort || 0, status !== undefined ? status : 1, req.params.id]);
+    const existing = queryOne('SELECT * FROM tag WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: '标签不存在' });
+    const { setClauses, values } = buildPartialUpdate(req.body, ['name', 'sort', 'status'], {
+      sort: v => Number(v) || 0,
+      status: v => (v ? 1 : 0)
+    });
+    if (!setClauses.length) return res.json({ success: true });
+    values.push(req.params.id);
+    run(`UPDATE tag SET ${setClauses.join(', ')} WHERE id=?`, values);
     res.json({ success: true });
   });
 
@@ -249,46 +323,100 @@ async function start() {
     res.json({ success: true });
   });
 
+  function attachMetaToResources(list, includePans = true) {
+    if (!list.length) return list;
+    const ids = list.map(r => r.id);
+    const placeholders = ids.map(() => '?').join(',');
+    const allTags = query(
+      `SELECT rt.resource_id, t.* FROM tag t JOIN resource_tag rt ON t.id = rt.tag_id WHERE rt.resource_id IN (${placeholders})`,
+      ids
+    );
+    const tagMap = new Map();
+    for (const row of allTags) {
+      if (!tagMap.has(row.resource_id)) tagMap.set(row.resource_id, []);
+      const { resource_id, ...tagObj } = row;
+      tagMap.get(row.resource_id).push(tagObj);
+    }
+
+    const panMap = new Map();
+    if (includePans) {
+      const allPans = query(
+        `SELECT * FROM resource_pan WHERE resource_id IN (${placeholders}) AND status = 1 ORDER BY sort ASC`,
+        ids
+      );
+      for (const p of allPans) {
+        if (!panMap.has(p.resource_id)) panMap.set(p.resource_id, []);
+        panMap.get(p.resource_id).push(p);
+      }
+    }
+
+    return list.map(r => ({
+      ...r,
+      tags: tagMap.get(r.id) || [],
+      ...(includePans ? { pans: panMap.get(r.id) || [] } : {})
+    }));
+  }
+
   function buildResourceQuery(params = {}) {
     const { category_id, tag_id, keyword, sort = 'latest', page = 1, page_size = 12, status = 1 } = params;
     let sql = 'SELECT DISTINCT r.*, c.name as category_name FROM resource r LEFT JOIN category c ON r.category_id = c.id';
     const where = [];
     const args = [];
-    
-    if (tag_id) {
+
+    let resolvedCategory = null;
+    if (category_id !== undefined && category_id !== null && category_id !== '') {
+      if (/^\d+$/.test(String(category_id))) {
+        resolvedCategory = queryOne('SELECT * FROM category WHERE id = ?', [Number(category_id)]);
+      } else {
+        resolvedCategory = queryOne('SELECT * FROM category WHERE alias = ? OR name = ?', [String(category_id), String(category_id)]);
+      }
+      if (!resolvedCategory) {
+        return { list: [], total: 0, page: parseInt(page) || 1, page_size: parseInt(page_size) || 12, category: null, tag: null };
+      }
+      where.push('r.category_id = ?');
+      args.push(resolvedCategory.id);
+    }
+
+    let resolvedTag = null;
+    if (tag_id !== undefined && tag_id !== null && tag_id !== '') {
+      if (/^\d+$/.test(String(tag_id))) {
+        resolvedTag = queryOne('SELECT * FROM tag WHERE id = ?', [Number(tag_id)]);
+      } else {
+        resolvedTag = queryOne('SELECT * FROM tag WHERE name = ?', [String(tag_id)]);
+      }
+      if (!resolvedTag) {
+        return { list: [], total: 0, page: parseInt(page) || 1, page_size: parseInt(page_size) || 12, category: resolvedCategory, tag: null };
+      }
       sql += ' LEFT JOIN resource_tag rt ON r.id = rt.resource_id';
       where.push('rt.tag_id = ?');
-      args.push(tag_id);
+      args.push(resolvedTag.id);
     }
+
     where.push('r.status = ?');
     args.push(status);
-    if (category_id) { where.push('r.category_id = ?'); args.push(category_id); }
     if (keyword) { where.push('(r.title LIKE ? OR r.summary LIKE ?)'); args.push(`%${keyword}%`, `%${keyword}%`); }
 
     sql += ' WHERE ' + where.join(' AND ');
     const countSql = sql.replace('SELECT DISTINCT r.*, c.name as category_name', 'SELECT COUNT(DISTINCT r.id) as total');
-    
+
     let orderSql;
-    if (sort === 'hot') orderSql = ' ORDER BY r.views DESC';
-    else if (sort === 'recommend') orderSql = ' AND r.is_recommend = 1 ORDER BY r.sort ASC, r.publish_time DESC';
-    else orderSql = ' ORDER BY r.is_top DESC, r.sort ASC, r.publish_time DESC';
+    if (sort === 'hot') orderSql = ' ORDER BY r.views DESC, r.id DESC';
+    else if (sort === 'recommend') orderSql = ' AND r.is_recommend = 1 ORDER BY r.sort ASC, r.publish_time DESC, r.id DESC';
+    else orderSql = ' ORDER BY r.is_top DESC, r.sort ASC, r.publish_time DESC, r.id DESC';
 
     const totalRow = queryOne(countSql + (sort === 'recommend' ? ' AND r.is_recommend = 1' : ''), args);
-    const total = totalRow.total;
-    
+    const total = totalRow ? totalRow.total : 0;
+
+    const safePage = Math.max(1, parseInt(page) || 1);
+    const safePageSize = Math.min(100, Math.max(1, parseInt(page_size) || 12));
     sql += orderSql;
     sql += ' LIMIT ? OFFSET ?';
-    args.push(parseInt(page_size), (parseInt(page) - 1) * parseInt(page_size));
+    args.push(safePageSize, (safePage - 1) * safePageSize);
 
     let list = query(sql, args);
-    
-    list = list.map(r => {
-      const tags = query('SELECT t.* FROM tag t JOIN resource_tag rt ON t.id = rt.tag_id WHERE rt.resource_id = ?', [r.id]);
-      const pans = query('SELECT * FROM resource_pan WHERE resource_id = ? AND status = 1 ORDER BY sort ASC', [r.id]);
-      return { ...r, tags, pans };
-    });
+    list = attachMetaToResources(list, true);
 
-    return { list, total, page: parseInt(page), page_size: parseInt(page_size) };
+    return { list, total, page: safePage, page_size: safePageSize, category: resolvedCategory, tag: resolvedTag };
   }
 
   app.get('/api/resources', (req, res) => {
@@ -297,23 +425,43 @@ async function start() {
   });
 
   app.get('/api/admin/resources', auth, (req, res) => {
-    const { keyword, category_id, status, is_top, page = 1, page_size = 20 } = req.query;
+    const { keyword, category_id, status, is_top, sort_by, sort_order, page = 1, page_size = 20 } = req.query;
     let sql = 'SELECT r.*, c.name as category_name FROM resource r LEFT JOIN category c ON r.category_id = c.id WHERE 1=1';
     const args = [];
     if (keyword) { sql += ' AND r.title LIKE ?'; args.push(`%${keyword}%`); }
     if (category_id) { sql += ' AND r.category_id = ?'; args.push(category_id); }
-    if (status !== undefined) { sql += ' AND r.status = ?'; args.push(status); }
+    if (status !== undefined && status !== '') { sql += ' AND r.status = ?'; args.push(status); }
     if (is_top) { sql += ' AND r.is_top = 1'; }
-    sql += ' ORDER BY r.is_top DESC, r.sort ASC, r.publish_time DESC, r.id DESC';
+
+    const dir = String(sort_order).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+    if (sort_by === 'views') {
+      sql += ` ORDER BY r.views ${dir}, r.id DESC`;
+    } else if (sort_by === 'publish_time') {
+      sql += ` ORDER BY r.publish_time ${dir}, r.id DESC`;
+    } else {
+      sql += ' ORDER BY r.is_top DESC, r.sort ASC, r.publish_time DESC, r.id DESC';
+    }
+
     const all = query(sql, args);
     const total = all.length;
-    const start = (parseInt(page) - 1) * parseInt(page_size);
-    let list = all.slice(start, start + parseInt(page_size));
-    list = list.map(r => {
-      const tags = query('SELECT t.* FROM tag t JOIN resource_tag rt ON t.id = rt.tag_id WHERE rt.resource_id = ?', [r.id]);
-      return { ...r, tags };
-    });
-    res.json({ list, total, page: parseInt(page), page_size: parseInt(page_size) });
+    const safePage = Math.max(1, parseInt(page) || 1);
+    const safePageSize = Math.min(100, Math.max(1, parseInt(page_size) || 20));
+    const start = (safePage - 1) * safePageSize;
+    let list = all.slice(start, start + safePageSize);
+    list = attachMetaToResources(list, false);
+    res.json({ list, total, page: safePage, page_size: safePageSize });
+  });
+
+  app.get('/api/admin/resources/:id', auth, (req, res) => {
+    const r = queryOne('SELECT r.*, c.name as category_name FROM resource r LEFT JOIN category c ON r.category_id = c.id WHERE r.id = ?', [req.params.id]);
+    if (!r) return res.status(404).json({ error: '资源不存在' });
+    const tags = query('SELECT t.* FROM tag t JOIN resource_tag rt ON t.id = rt.tag_id WHERE rt.resource_id = ?', [r.id]);
+    const pans = query('SELECT * FROM resource_pan WHERE resource_id = ? ORDER BY sort ASC', [r.id]);
+    let images = [];
+    if (r.images) {
+      try { images = JSON.parse(r.images); if (!Array.isArray(images)) images = []; } catch (e) { images = []; }
+    }
+    res.json({ ...r, images, tags, pans });
   });
 
   app.get('/api/resources/hot', (req, res) => {
@@ -386,13 +534,32 @@ async function start() {
     const tags = query('SELECT t.* FROM tag t JOIN resource_tag rt ON t.id = rt.tag_id WHERE rt.resource_id = ?', [r.id]);
     const pans = locked ? [] : query('SELECT * FROM resource_pan WHERE resource_id = ? AND status = 1 ORDER BY sort ASC', [r.id]);
     const comments = query('SELECT * FROM comment WHERE resource_id = ? AND status = 1 ORDER BY created_at DESC', [r.id]);
-    const prev = queryOne('SELECT id, title FROM resource WHERE status = 1 AND publish_time < (SELECT publish_time FROM resource WHERE id = ?) ORDER BY publish_time DESC LIMIT 1', [r.id]);
-    const next = queryOne('SELECT id, title FROM resource WHERE status = 1 AND publish_time > (SELECT publish_time FROM resource WHERE id = ?) ORDER BY publish_time ASC LIMIT 1', [r.id]);
+    const prev = queryOne(
+      'SELECT id, title FROM resource WHERE status = 1 AND (publish_time < ? OR (publish_time = ? AND id < ?)) ORDER BY publish_time DESC, id DESC LIMIT 1',
+      [r.publish_time, r.publish_time, r.id]
+    );
+    const next = queryOne(
+      'SELECT id, title FROM resource WHERE status = 1 AND (publish_time > ? OR (publish_time = ? AND id > ?)) ORDER BY publish_time ASC, id ASC LIMIT 1',
+      [r.publish_time, r.publish_time, r.id]
+    );
+    let related = query(
+      'SELECT id, title, cover, views, publish_time FROM resource WHERE status = 1 AND category_id = ? AND id != ? ORDER BY views DESC LIMIT 5',
+      [r.category_id, r.id]
+    );
+    if (related.length < 5) {
+      const excludeIds = [r.id, ...related.map(x => x.id)];
+      const placeholders = excludeIds.map(() => '?').join(',');
+      const extra = query(
+        `SELECT id, title, cover, views, publish_time FROM resource WHERE status = 1 AND id NOT IN (${placeholders}) ORDER BY views DESC LIMIT ?`,
+        [...excludeIds, 5 - related.length]
+      );
+      related = [...related, ...extra];
+    }
     let images = [];
     if (r.images) {
       try { images = JSON.parse(r.images); if (!Array.isArray(images)) images = []; } catch (e) { images = []; }
     }
-    res.json({ ...r, images, tags, pans, comments, prev, next, _locked: locked, _quota: quotaInfo });
+    res.json({ ...r, images, tags, pans, comments, prev, next, related, _locked: locked, _quota: quotaInfo });
   });
 
   app.get('/api/stats', (req, res) => {
@@ -431,12 +598,15 @@ async function start() {
     const id = queryOne('SELECT last_insert_rowid() as id').id;
     
     (pans || []).forEach((p, i) => {
-      run('INSERT INTO resource_pan (resource_id, pan_type, url, code, note, sort) VALUES (?, ?, ?, ?, ?, ?)', [id, p.pan_name || p.pan_type || detectPanName(p.url) || '', p.url || '', p.code || '', p.note || '', i]);
+      run('INSERT INTO resource_pan (resource_id, pan_type, url, code, note, sort) VALUES (?, ?, ?, ?, ?, ?)', [id, p.pan_type || p.pan_name || detectPanName(p.url) || '', p.url || '', p.code || '', p.note || '', i]);
     });
     
-    (tag_ids || req.body.tags || []).forEach(tagId => {
+    const resolvedTags = resolveTagIds(tag_ids || req.body.tags || []);
+    resolvedTags.forEach(tagId => {
       run('INSERT OR IGNORE INTO resource_tag (resource_id, tag_id) VALUES (?, ?)', [id, tagId]);
     });
+    syncCounts();
+    saveDB();
     
     res.json({ success: true, id });
   });
@@ -465,16 +635,20 @@ async function start() {
     if (req.body.pans !== undefined) {
       run('DELETE FROM resource_pan WHERE resource_id = ?', [req.params.id]);
       (req.body.pans || []).forEach((p, i) => {
-        run('INSERT INTO resource_pan (resource_id, pan_type, url, code, note, sort) VALUES (?, ?, ?, ?, ?, ?)', [req.params.id, p.pan_name || p.pan_type || detectPanName(p.url) || '', p.url || '', p.code || '', p.note || '', i]);
+        run('INSERT INTO resource_pan (resource_id, pan_type, url, code, note, sort) VALUES (?, ?, ?, ?, ?, ?)', [req.params.id, p.pan_type || p.pan_name || detectPanName(p.url) || '', p.url || '', p.code || '', p.note || '', i]);
       });
     }
 
     if (req.body.tag_ids !== undefined || req.body.tags !== undefined) {
       run('DELETE FROM resource_tag WHERE resource_id = ?', [req.params.id]);
-      (req.body.tag_ids || req.body.tags || []).forEach(tagId => {
+      const resolvedTags = resolveTagIds(req.body.tag_ids || req.body.tags || []);
+      resolvedTags.forEach(tagId => {
         run('INSERT OR IGNORE INTO resource_tag (resource_id, tag_id) VALUES (?, ?)', [req.params.id, tagId]);
       });
     }
+
+    syncCounts();
+    saveDB();
 
     res.json({ success: true });
   });
@@ -491,16 +665,14 @@ async function start() {
     res.json({ success: true });
   });
 
-  app.get('/api/admin/me', auth, (req, res) => {
-    const user = queryOne('SELECT id, username, email, role, last_login FROM admin_user WHERE id = ?', [req.admin.id]);
-    res.json(user);
-  });
-
   app.delete('/api/admin/resources/:id', auth, (req, res) => {
     run('DELETE FROM resource_pan WHERE resource_id = ?', [req.params.id]);
     run('DELETE FROM resource_tag WHERE resource_id = ?', [req.params.id]);
     run('DELETE FROM comment WHERE resource_id = ?', [req.params.id]);
+    run('DELETE FROM visitor_viewed WHERE resource_id = ?', [req.params.id]);
     run('DELETE FROM resource WHERE id = ?', [req.params.id]);
+    syncCounts();
+    saveDB();
     res.json({ success: true });
   });
 
@@ -533,13 +705,26 @@ async function start() {
 
   app.post('/api/comments', (req, res) => {
     const { resource_id, nickname, email, content } = req.body;
-    if (!resource_id || !nickname || !content) return res.status(400).json({ error: '请填写完整信息' });
+    const cleanNick = String(nickname || '').trim();
+    const cleanContent = String(content || '').trim();
+    if (!resource_id || !cleanNick || !cleanContent) return res.status(400).json({ error: '请填写完整信息' });
+    if (cleanNick.length > 30) return res.status(400).json({ error: '昵称不能超过 30 个字' });
+    if (cleanContent.length > 500) return res.status(400).json({ error: '评论内容不能超过 500 个字' });
+
+    const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip || req.connection?.remoteAddress || '';
+    const now = Date.now();
+    const recentTs = (commentRateMap.get(ip) || []).filter(ts => now - ts < 60 * 1000);
+    if (recentTs.length >= 5) {
+      return res.status(429).json({ error: '评论过于频繁，请稍后再试' });
+    }
+    recentTs.push(now);
+    commentRateMap.set(ip, recentTs);
+
     const settings = {};
     query('SELECT key, value FROM site_setting').forEach(r => settings[r.key] = r.value);
     const needReview = settings.comment_review === '1';
-    const ip = req.ip || req.connection.remoteAddress;
     run('INSERT INTO comment (resource_id, nickname, email, content, ip, status) VALUES (?, ?, ?, ?, ?, ?)', 
-      [resource_id, nickname, email || '', content, ip, needReview ? 0 : 1]);
+      [resource_id, cleanNick, email || '', cleanContent, ip, needReview ? 0 : 1]);
     res.json({ success: true, needReview });
   });
 
@@ -578,9 +763,16 @@ async function start() {
   });
 
   app.put('/api/admin/pages/:id', auth, (req, res) => {
-    const { title, content, seo_title, seo_desc, status } = req.body;
-    run('UPDATE page SET title=?, content=?, seo_title=?, seo_desc=?, status=? WHERE id=?', 
-      [title || '', content || '', seo_title || '', seo_desc || '', status !== undefined ? status : 1, req.params.id]);
+    const existing = queryOne('SELECT * FROM page WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: '页面不存在' });
+    const { setClauses, values } = buildPartialUpdate(req.body, ['title', 'slug', 'content', 'seo_title', 'seo_desc', 'sort', 'status'], {
+      sort: v => Number(v) || 0,
+      status: v => (v ? 1 : 0)
+    });
+    if (!setClauses.length) return res.json({ success: true });
+    setClauses.push("updated_at=datetime('now','localtime')");
+    values.push(req.params.id);
+    run(`UPDATE page SET ${setClauses.join(', ')} WHERE id=?`, values);
     res.json({ success: true });
   });
 
@@ -643,9 +835,15 @@ async function start() {
   });
 
   app.put('/api/admin/ad-cards/:id', auth, (req, res) => {
-    const { title, description, btn_text, link, bg_color, text_color, sort, status } = req.body;
-    run('UPDATE ad_card SET title=?, description=?, btn_text=?, link=?, bg_color=?, text_color=?, sort=?, status=? WHERE id=?',
-      [title || '', description || '', btn_text || '立即查看', link || '', bg_color || '#6c5ce7', text_color || '#ffffff', sort || 0, status !== undefined ? status : 1, req.params.id]);
+    const existing = queryOne('SELECT * FROM ad_card WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: '广告卡片不存在' });
+    const { setClauses, values } = buildPartialUpdate(req.body, ['title', 'description', 'btn_text', 'link', 'bg_color', 'text_color', 'sort', 'status'], {
+      sort: v => Number(v) || 0,
+      status: v => (v ? 1 : 0)
+    });
+    if (!setClauses.length) return res.json({ success: true });
+    values.push(req.params.id);
+    run(`UPDATE ad_card SET ${setClauses.join(', ')} WHERE id=?`, values);
     res.json({ success: true });
   });
 
@@ -671,8 +869,15 @@ async function start() {
   });
 
   app.put('/api/admin/friend-links/:id', auth, (req, res) => {
-    const { name, url, sort, status } = req.body;
-    run('UPDATE friend_link SET name=?, url=?, sort=?, status=? WHERE id=?', [name, url, sort || 0, status !== undefined ? status : 1, req.params.id]);
+    const existing = queryOne('SELECT * FROM friend_link WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: '友情链接不存在' });
+    const { setClauses, values } = buildPartialUpdate(req.body, ['name', 'url', 'sort', 'status'], {
+      sort: v => Number(v) || 0,
+      status: v => (v ? 1 : 0)
+    });
+    if (!setClauses.length) return res.json({ success: true });
+    values.push(req.params.id);
+    run(`UPDATE friend_link SET ${setClauses.join(', ')} WHERE id=?`, values);
     res.json({ success: true });
   });
 
@@ -700,7 +905,8 @@ async function start() {
     const today_new = queryOne("SELECT COUNT(*) as cnt FROM resource WHERE date(publish_time) = date('now','localtime')").cnt;
     const comment_pending = queryOne('SELECT COUNT(*) as cnt FROM comment WHERE status = 0').cnt;
     const views_total = queryOne('SELECT COALESCE(SUM(views),0) as total FROM resource').total;
-    const hot_resources = query('SELECT id, title, views FROM resource WHERE status = 1 ORDER BY views DESC LIMIT 10');
+    const hot_resources = query('SELECT r.id, r.title, r.views, r.publish_time, c.name as category_name FROM resource r LEFT JOIN category c ON r.category_id = c.id WHERE r.status = 1 ORDER BY r.views DESC LIMIT 10');
+    const recent_resources = query('SELECT r.id, r.title, r.views, r.publish_time, c.name as category_name FROM resource r LEFT JOIN category c ON r.category_id = c.id ORDER BY r.id DESC LIMIT 10');
     const recent_comments = query('SELECT c.*, r.title as resource_title FROM comment c LEFT JOIN resource r ON c.resource_id = r.id ORDER BY c.created_at DESC LIMIT 10');
 
     const visit_today = queryOne("SELECT COUNT(*) as cnt FROM visit_log WHERE date(created_at) = date('now','localtime')").cnt;
@@ -734,7 +940,7 @@ async function start() {
     `);
 
     res.json({
-      resource_total, today_new, comment_pending, views_total, hot_resources, recent_comments,
+      resource_total, today_new, comment_pending, views_total, hot_resources, recent_resources, recent_comments,
       visit_today, visit_yesterday, visit_total, ip_today, ip_yesterday,
       visit_chart, recent_visits, category_stats
     });
@@ -758,9 +964,13 @@ async function start() {
       else if (action === 'delete') {
         run('DELETE FROM resource_pan WHERE resource_id = ?', [id]);
         run('DELETE FROM resource_tag WHERE resource_id = ?', [id]);
+        run('DELETE FROM comment WHERE resource_id = ?', [id]);
+        run('DELETE FROM visitor_viewed WHERE resource_id = ?', [id]);
         run('DELETE FROM resource WHERE id = ?', [id]);
       }
     });
+    syncCounts();
+    saveDB();
     res.json({ success: true });
   });
 
@@ -870,7 +1080,8 @@ async function start() {
 
   app.use((err, req, res, next) => {
     console.error(err);
-    res.status(500).json({ error: '服务器错误' });
+    const status = err.name === 'MulterError' || /仅支持上传/.test(err.message || '') ? 400 : 500;
+    res.status(status).json({ error: err.message || '服务器错误' });
   });
 
   app.listen(PORT, () => {

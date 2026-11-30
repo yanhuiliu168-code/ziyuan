@@ -34,6 +34,11 @@
         </el-table-column>
         <el-table-column prop="btn_text" label="按钮" width="100" />
         <el-table-column prop="sort" label="排序" width="80" />
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-switch v-model="row.status" :active-value="1" :inactive-value="0" @change="toggleStatus(row)" />
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="150">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
@@ -54,7 +59,16 @@ const list = ref([])
 const isEdit = ref(false)
 const form = reactive({ id: null, title: '', description: '', btn_text: '立即获取', link: '', bg_color: '#6c5ce7', sort: 0 })
 
-async function load() { list.value = await api.get('/ad-cards') || [] }
+async function load() { list.value = await api.get('/admin/ad-cards') || [] }
+async function toggleStatus(row) {
+  try {
+    await api.put(`/admin/ad-cards/${row.id}`, { status: row.status })
+    ElMessage.success(row.status ? '已启用' : '已隐藏')
+  } catch (e) {
+    row.status = row.status ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+  }
+}
 function edit(row) { Object.assign(form, row); isEdit.value = true }
 function reset() { Object.assign(form, { id: null, title: '', description: '', btn_text: '立即获取', link: '', bg_color: '#6c5ce7', sort: 0 }); isEdit.value = false }
 

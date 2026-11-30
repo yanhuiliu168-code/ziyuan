@@ -18,6 +18,11 @@
         <el-table-column prop="name" label="名称" width="200" />
         <el-table-column prop="url" label="URL" show-overflow-tooltip />
         <el-table-column prop="sort" label="排序" width="80" />
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-switch v-model="row.status" :active-value="1" :inactive-value="0" @change="toggleStatus(row)" />
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="150">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
@@ -38,7 +43,16 @@ const list = ref([])
 const isEdit = ref(false)
 const form = reactive({ id: null, name: '', url: '', sort: 0 })
 
-async function load() { list.value = await api.get('/friend-links') || [] }
+async function load() { list.value = await api.get('/admin/friend-links') || [] }
+async function toggleStatus(row) {
+  try {
+    await api.put(`/admin/friend-links/${row.id}`, { status: row.status })
+    ElMessage.success(row.status ? '已启用' : '已隐藏')
+  } catch (e) {
+    row.status = row.status ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+  }
+}
 function edit(row) { Object.assign(form, row); isEdit.value = true }
 function reset() { Object.assign(form, { id: null, name: '', url: '', sort: 0 }); isEdit.value = false }
 

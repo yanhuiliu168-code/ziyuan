@@ -78,13 +78,13 @@
       <el-form-item label="下载地址">
         <div class="w-full">
           <div v-for="(pan, i) in form.pans" :key="i" class="flex items-center gap-2 mb-2">
-            <PanIcon :name="pan.pan_name" :url="pan.url" :size="28" />
-            <el-input v-model="pan.pan_name" placeholder="网盘名称（粘贴链接后自动识别）" style="width: 170px" />
+            <PanIcon :name="pan.pan_type" :url="pan.url" :size="28" />
+            <el-input v-model="pan.pan_type" placeholder="网盘名称（粘贴链接后自动识别）" style="width: 170px" />
             <el-input v-model="pan.url" @input="onPanUrlInput(pan)" @change="onPanUrlInput(pan)" placeholder="链接" style="flex: 1" />
             <el-input v-model="pan.code" placeholder="提取码" style="width: 120px" />
             <el-button type="danger" :icon="Delete" circle @click="form.pans.splice(i,1)" />
           </div>
-          <el-button :icon="Plus" @click="form.pans.push({pan_name:'', url:'', code:''})">添加下载地址</el-button>
+          <el-button :icon="Plus" @click="form.pans.push({pan_type:'', url:'', code:''})">添加下载地址</el-button>
           <div class="text-xs text-slate-400 mt-1">粘贴百度网盘 / 天翼云盘 / 阿里云盘 / 夸克网盘 / 迅雷云盘链接后，会自动识别网盘名称并显示对应图标</div>
         </div>
       </el-form-item>
@@ -165,7 +165,7 @@ function randViews() {
 
 const form = reactive({
   category_id: null, title: '', cover: '', summary: '', content: '',
-  pans: [{ pan_name: '', url: '', code: '' }], tag_ids: [],
+  pans: [{ pan_type: '', url: '', code: '' }], tag_ids: [],
   author: '站长整理', views: randViews(), publish_time: getNowStr(),
   is_top: 0, is_recommend: 0, status: 1, sort: 0,
   images: []
@@ -179,21 +179,31 @@ const rules = {
 
 function onPanUrlInput(pan) {
   const provider = detectPan(pan.url)
-  if (provider) pan.pan_name = provider.name
+  if (provider) pan.pan_type = provider.name
 }
 
 async function load() {
   if (isEdit.value) {
-    const data = await api.get(`/resources/${route.params.id}`)
-    Object.assign(form, {
-      title: data.title, category_id: data.category_id, cover: data.cover,
-      summary: data.summary, content: data.content, tag_ids: (data.tags || []).map(t => t.id),
-      pans: data.pans?.length ? data.pans : [{ pan_name: '', url: '', code: '' }],
-      author: data.author || '站长整理', views: data.views || 0,
-      publish_time: data.publish_time || '',
-      is_top: data.is_top, is_recommend: data.is_recommend, status: data.status, sort: data.sort,
-      images: Array.isArray(data.images) ? data.images : []
-    })
+    try {
+      const data = await api.get(`/admin/resources/${route.params.id}`)
+      const mappedPans = (data.pans || []).map(p => ({
+        pan_type: p.pan_type || p.pan_name || '',
+        url: p.url || '',
+        code: p.code || '',
+        note: p.note || ''
+      }))
+      Object.assign(form, {
+        title: data.title, category_id: data.category_id, cover: data.cover,
+        summary: data.summary, content: data.content, tag_ids: (data.tags || []).map(t => t.id),
+        pans: mappedPans.length ? mappedPans : [{ pan_type: '', url: '', code: '' }],
+        author: data.author || '站长整理', views: data.views || 0,
+        publish_time: data.publish_time || '',
+        is_top: data.is_top, is_recommend: data.is_recommend, status: data.status, sort: data.sort,
+        images: Array.isArray(data.images) ? data.images : []
+      })
+    } catch (e) {
+      ElMessage.error(e.message || '加载资源失败')
+    }
   }
 }
 
@@ -343,13 +353,13 @@ async function save() {
       ElMessage.success('已创建')
     }
     router.push('/admin/resources')
-  } catch (e) { ElMessage.error(e) }
+  } catch (e) { ElMessage.error(e.message || '保存失败') }
   saving.value = false
 }
 
 onMounted(async () => {
-  categories.value = await api.get('/categories') || []
-  allTags.value = await api.get('/tags') || []
+  categories.value = await api.get('/admin/categories') || []
+  allTags.value = await api.get('/admin/tags') || []
   await load()
 })
 </script>

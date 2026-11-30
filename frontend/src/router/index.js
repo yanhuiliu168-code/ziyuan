@@ -1,15 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
-  { path: '/', name: 'Home', component: () => import('@/views/Home.vue') },
-  { path: '/resources', name: 'ResourceList', component: () => import('@/views/ResourceList.vue') },
-  { path: '/resource/:id', name: 'ResourceDetail', component: () => import('@/views/ResourceDetail.vue') },
-  { path: '/category/:id', name: 'Category', component: () => import('@/views/ResourceList.vue'), props: true },
-  { path: '/tag/:id', name: 'Tag', component: () => import('@/views/ResourceList.vue'), props: true },
-  { path: '/search', name: 'Search', component: () => import('@/views/Search.vue') },
-  { path: '/page/:slug', name: 'Page', component: () => import('@/views/SinglePage.vue') },
+  { path: '/', name: 'Home', component: () => import('@/views/Home.vue'), meta: { title: '素材工坊 - 精选创意素材与效率工具分享' } },
+  { path: '/resources', name: 'ResourceList', component: () => import('@/views/ResourceList.vue'), meta: { title: '全部内容 - 素材工坊' } },
+  { path: '/resource/:id', name: 'ResourceDetail', component: () => import('@/views/ResourceDetail.vue'), meta: { title: '内容详情 - 素材工坊' } },
+  { path: '/category/:id', name: 'Category', component: () => import('@/views/ResourceList.vue'), props: true, meta: { title: '分类浏览 - 素材工坊' } },
+  { path: '/tag/:id', name: 'Tag', component: () => import('@/views/ResourceList.vue'), props: true, meta: { title: '标签筛选 - 素材工坊' } },
+  { path: '/search', name: 'Search', component: () => import('@/views/Search.vue'), meta: { title: '站内搜索 - 素材工坊' } },
+  { path: '/page/:slug', name: 'Page', component: () => import('@/views/SinglePage.vue'), meta: { title: '站点信息 - 素材工坊' } },
   
-  { path: '/admin/login', name: 'AdminLogin', component: () => import('@/views/admin/Login.vue') },
+  { path: '/admin/login', name: 'AdminLogin', component: () => import('@/views/admin/Login.vue'), meta: { title: '后台登录 - 素材工坊' } },
   {
     path: '/admin',
     component: () => import('@/views/admin/AdminLayout.vue'),
@@ -45,6 +45,12 @@ router.beforeEach((to, from, next) => {
     next('/admin/login')
   } else {
     next()
+  }
+})
+
+router.afterEach((to) => {
+  if (to.meta?.title) {
+    document.title = to.meta.title
   }
 })
 

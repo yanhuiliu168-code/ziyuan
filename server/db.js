@@ -5,6 +5,8 @@ const path = require('path');
 const DB_PATH = path.join(__dirname, 'data', 'resource-depot.db');
 
 let db = null;
+let saveTimer = null;
+let isDirty = false;
 
 async function initDB() {
   const SQL = await initSqlJs();
@@ -13,12 +15,14 @@ async function initDB() {
     const data = fs.readFileSync(DB_PATH);
     db = new SQL.Database(data);
     ensureSettings();
-    saveDB();
+    syncCounts();
+    saveDBImmediate();
   } else {
     db = new SQL.Database();
     createTables();
     seedData();
-    saveDB();
+    syncCounts();
+    saveDBImmediate();
   }
   
   return db;
@@ -107,6 +111,21 @@ function ensureSettings() {
   }
 
   try {
+    const pageCols = query("PRAGMA table_info(page)");
+    if (!pageCols.some(c => c.name === 'sort')) {
+      db.exec('ALTER TABLE page ADD COLUMN sort INTEGER DEFAULT 0');
+      console.log('Page table migrated: added sort column');
+    }
+    if (!pageCols.some(c => c.name === 'updated_at')) {
+      db.exec("ALTER TABLE page ADD COLUMN updated_at TEXT DEFAULT ''");
+      db.exec("UPDATE page SET updated_at = datetime('now','localtime') WHERE updated_at = '' OR updated_at IS NULL");
+      console.log('Page table migrated: added updated_at column');
+    }
+  } catch (e) {
+    console.error('Page migration error:', e.message);
+  }
+
+  try {
     const t1 = query("SELECT name FROM sqlite_master WHERE type='table' AND name='visitor_quota'");
     if (!t1.length) {
       db.exec(`CREATE TABLE visitor_quota (
@@ -173,6 +192,7 @@ function createTables() {
       seo_title TEXT DEFAULT '',
       seo_keywords TEXT DEFAULT '',
       seo_desc TEXT DEFAULT '',
+      images TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now','localtime')),
       updated_at TEXT DEFAULT (datetime('now','localtime'))
     );
@@ -208,7 +228,9 @@ function createTables() {
       content TEXT DEFAULT '',
       seo_title TEXT DEFAULT '',
       seo_desc TEXT DEFAULT '',
-      status INTEGER DEFAULT 1
+      sort INTEGER DEFAULT 0,
+      status INTEGER DEFAULT 1,
+      updated_at TEXT DEFAULT (datetime('now','localtime'))
     );
     CREATE TABLE IF NOT EXISTS admin_user (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -269,6 +291,20 @@ function createTables() {
       user_agent TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now','localtime'))
     );
+    CREATE TABLE IF NOT EXISTS visitor_quota (
+      token TEXT PRIMARY KEY,
+      ip TEXT DEFAULT '',
+      view_count INTEGER DEFAULT 0,
+      ad_count INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now','localtime')),
+      updated_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS visitor_viewed (
+      token TEXT,
+      resource_id INTEGER,
+      viewed_at TEXT DEFAULT (datetime('now','localtime')),
+      PRIMARY KEY (token, resource_id)
+    );
   `);
 }
 
@@ -312,7 +348,7 @@ function seedData() {
     ['contact', '联系我们', '<p>邮箱：support@example.com<br>微信：ziyuan_kefu</p>', 1]);
 
   const settings = [
-    ['site_name', '资源仓库'],
+    ['site_name', '素材工坊'],
     ['site_desc', '汇聚全网硬核生产力工具与免版权数字素材'],
     ['site_domain', ''],
     ['site_icp', ''],
@@ -441,14 +477,65 @@ function seedData() {
   }
 }
 
-function saveDB() {
+function syncCounts() {
+  if (!db) return;
+  try {
+    db.exec(`
+      UPDATE category SET resource_count = (
+        SELECT COUNT(*) FROM resource WHERE resource.category_id = category.id AND resource.status = 1
+      );
+      UPDATE tag SET resource_count = (
+        SELECT COUNT(*) FROM resource_tag rt
+        JOIN resource r ON r.id = rt.resource_id
+        WHERE rt.tag_id = tag.id AND r.status = 1
+      );
+    `);
+  } catch (e) {
+    console.error('syncCounts error:', e.message);
+  }
+}
+
+function saveDBImmediate() {
+  if (!db) return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  isDirty = false;
   const data = db.export();
   const buffer = Buffer.from(data);
-  if (!fs.existsSync(path.dirname(DB_PATH))) {
-    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  const dir = path.dirname(DB_PATH);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
-  fs.writeFileSync(DB_PATH, buffer);
+  const tmpPath = DB_PATH + '.tmp';
+  fs.writeFileSync(tmpPath, buffer);
+  fs.renameSync(tmpPath, DB_PATH);
 }
+
+function saveDB() {
+  isDirty = true;
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (isDirty) {
+      try {
+        saveDBImmediate();
+      } catch (e) {
+        console.error('Deferred saveDB error:', e.message);
+      }
+    }
+  }, 1500);
+}
+
+function flushOnExit() {
+  if (isDirty) {
+    try { saveDBImmediate(); } catch (e) {}
+  }
+}
+process.on('SIGINT', () => { flushOnExit(); process.exit(0); });
+process.on('SIGTERM', () => { flushOnExit(); process.exit(0); });
+process.on('beforeExit', flushOnExit);
 
 function query(sql, params = []) {
   const stmt = db.prepare(sql);
@@ -482,4 +569,4 @@ function md5(str) {
   return require('crypto').createHash('md5').update(str).digest('hex');
 }
 
-module.exports = { initDB, query, run, queryOne, saveDB, md5 };
+module.exports = { initDB, query, run, queryOne, saveDB, saveDBImmediate, syncCounts, md5 };

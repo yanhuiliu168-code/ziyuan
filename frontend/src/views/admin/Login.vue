@@ -6,7 +6,7 @@
           <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
         </div>
         <h1 class="text-2xl font-bold text-slate-900">后台管理系统</h1>
-        <p class="text-sm text-slate-400 mt-1">Resource Depot Admin</p>
+        <p class="text-sm text-slate-400 mt-1">Asset Studio Admin</p>
       </div>
 
       <el-form :model="form" label-width="0" @submit.prevent="login">
@@ -44,7 +44,7 @@ async function login() {
     ElMessage.success('登录成功')
     router.push('/admin/dashboard')
   } catch (e) {
-    ElMessage.error(e)
+    ElMessage.error(e.message || '登录失败')
   }
   loading.value = false
 }

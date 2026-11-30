@@ -1,4 +1,4 @@
-# 部署脚本：构建前端 -> 上传服务器 -> 重启后端（不含 git 操作）
+﻿# 部署脚本：构建前端 -> 上传服务器 -> 重启后端（不含 git 操作）
 # 通常由 git post-commit 钩子自动调用，也可手动执行： .\deploy.ps1
 
 $ErrorActionPreference = 'Continue'

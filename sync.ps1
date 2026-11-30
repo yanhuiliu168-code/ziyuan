@@ -1,4 +1,4 @@
-# 一键同步：提交代码 -> 推送 GitHub -> 部署到服务器
+﻿# 一键同步：提交代码 -> 推送 GitHub -> 部署到服务器
 # 用法： .\sync.ps1 "本次改动说明"
 # 可选： .\sync.ps1 "说明" -SkipDeploy   只提交并推 GitHub，不部署服务器
 # 日常也可以直接 git commit，post-commit 钩子会自动推送并部署

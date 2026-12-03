@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="min-h-screen flex flex-col">
     <Header />
 
@@ -78,7 +78,7 @@
                   全站免费 · 每日精选更新
                 </div>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                  {{ siteSettings.site_name || '素材工坊' }}
+                  {{ siteSettings.site_name || '静叙集录' }}
                 </h1>
                 <p class="text-xs sm:text-sm text-slate-500 max-w-xl">
                   {{ siteSettings.site_desc || '汇聚全网硬核生产力工具、实战教程与免版权数字素材，直达高速网盘。' }}
@@ -374,7 +374,7 @@ async function loadData() {
       showFriendLinks.value = settingsData.settings.friend_links_status !== '0'
       const s = settingsData.settings
       setPageMeta(
-        `${s.site_name || '素材工坊'} - ${s.site_desc || '精选创意素材与效率工具分享'}`,
+        `${s.site_name || '静叙集录'} - ${s.site_desc || '精选创意素材与效率工具分享'}`,
         s.site_desc || ''
       )
     }

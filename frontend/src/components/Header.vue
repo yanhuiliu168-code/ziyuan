@@ -1,14 +1,14 @@
-<template>
+﻿<template>
   <header class="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-[0_1px_12px_rgba(15,23,42,0.04)]">
     <div class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
       <div class="flex items-center gap-6 lg:gap-8 min-w-0">
         <router-link to="/" class="flex items-center gap-2.5 group shrink-0">
-          <img v-if="settings.site_logo" :src="settings.site_logo" :alt="settings.site_name || '素材工坊'" class="w-9 h-9 rounded-xl object-cover shadow-sm" />
+          <img v-if="settings.site_logo" :src="settings.site_logo" :alt="settings.site_name || '静叙集录'" class="w-9 h-9 rounded-xl object-cover shadow-sm" />
           <div v-else class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-primary-600 via-primary-500 to-indigo-400 flex items-center justify-center text-white shadow-md shadow-primary-500/25 group-hover:scale-105 transition-transform">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
           </div>
           <div>
-            <span class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight block leading-tight">{{ settings.site_name || '素材工坊' }}</span>
+            <span class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight block leading-tight">{{ settings.site_name || '静叙集录' }}</span>
             <span class="text-[10px] text-slate-400 tracking-[0.14em] leading-none hidden sm:block mt-0.5">ASSET STUDIO</span>
           </div>
         </router-link>

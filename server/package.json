@@ -1,7 +1,7 @@
 {
   "name": "resource-depot-server",
   "version": "1.0.0",
-  "description": "资源仓库后端 API",
+  "description": "静叙集录后端 API",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

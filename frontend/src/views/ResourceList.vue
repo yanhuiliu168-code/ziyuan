@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="min-h-screen flex flex-col">
     <Header />
     <main class="flex-1 max-w-[1680px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
@@ -266,9 +266,9 @@ async function loadResources() {
     categoryName.value = data.category?.name || ''
     tagName.value = data.tag?.name || (rawTagParam.value && !/^\d+$/.test(String(rawTagParam.value)) ? String(rawTagParam.value) : '')
 
-    if (categoryName.value) setPageMeta(`${categoryName.value} - 素材工坊`)
-    else if (tagName.value) setPageMeta(`#${tagName.value} - 素材工坊`)
-    else setPageMeta('全部内容 - 素材工坊')
+    if (categoryName.value) setPageMeta(`${categoryName.value} - 静叙集录`)
+    else if (tagName.value) setPageMeta(`#${tagName.value} - 静叙集录`)
+    else setPageMeta('全部内容 - 静叙集录')
   } catch (e) { console.error(e) }
   loading.value = false
 }

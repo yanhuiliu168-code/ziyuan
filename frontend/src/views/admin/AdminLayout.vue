@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <el-container class="h-screen">
     <el-aside width="220px" class="bg-white border-r border-slate-200 shadow-sm">
       <div class="h-14 flex items-center justify-center border-b border-slate-100">
@@ -6,7 +6,7 @@
           <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary-600 to-indigo-400 flex items-center justify-center text-white">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8"/></svg>
           </div>
-          <span class="text-slate-800 font-bold text-sm">素材工坊管理</span>
+          <span class="text-slate-800 font-bold text-sm">静叙集录管理</span>
         </div>
       </div>
       <el-menu :default-active="activeMenu" class="border-r-0 bg-white text-slate-700" active-text-color="#6c5ce7" background-color="transparent">

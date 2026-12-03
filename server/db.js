@@ -339,7 +339,7 @@ function seedData() {
     ['admin', md5, 'admin@example.com', 'super_admin', 1]);
 
   db.run('INSERT INTO page (slug, title, content, status) VALUES (?, ?, ?, ?)', 
-    ['about', '关于我们', '<p>资源仓库致力于为大家提供免费、高价值的数字资源。所有资源均来自公开渠道或授权分享。</p>', 1]);
+    ['about', '关于我们', '<p>静叙集录致力于为大家提供免费、高价值的数字资源。所有资源均来自公开渠道或授权分享。</p>', 1]);
   db.run('INSERT INTO page (slug, title, content, status) VALUES (?, ?, ?, ?)', 
     ['disclaimer', '免责声明', '<p>本站仅为资源聚合与导航站，所有资源版权归原作者所有。如有侵权请联系我们，我们将在24小时内处理。</p>', 1]);
   db.run('INSERT INTO page (slug, title, content, status) VALUES (?, ?, ?, ?)', 
@@ -348,7 +348,7 @@ function seedData() {
     ['contact', '联系我们', '<p>邮箱：support@example.com<br>微信：ziyuan_kefu</p>', 1]);
 
   const settings = [
-    ['site_name', '素材工坊'],
+    ['site_name', '静叙集录'],
     ['site_desc', '汇聚全网硬核生产力工具与免版权数字素材'],
     ['site_domain', ''],
     ['site_icp', ''],
@@ -398,9 +398,9 @@ function seedData() {
 
   const sampleResources = [
     {
-      title: '【置顶】资源仓库官方指南：只分享高价值、无套路、免失效的靠谱工具与实战副业',
+      title: '【置顶】静叙集录官方指南：只分享高价值、无套路、免失效的靠谱工具与实战副业',
       category_id: 1, summary: '本站永久承诺纯净无恶心捆绑，涵盖各大主流网盘资源、自动化脚本、精选电子书合集以及独家实操干货。',
-      content: '<p>资源仓库致力于为大家筛选全网高价值资源。所有分享内容均经过严格审核，确保无套路、无捆绑。</p><p>涵盖：实用软件、网赚副业、思维导图、学习资料、模板素材等。</p>',
+      content: '<p>静叙集录致力于为大家筛选全网高价值资源。所有分享内容均经过严格审核，确保无套路、无捆绑。</p><p>涵盖：实用软件、网赚副业、思维导图、学习资料、模板素材等。</p>',
       cover: 'https://images.unsplash.com/photo-1551434678-e076c223a692?w=800&h=500&fit=crop',
       author: '站长', views: 12500, is_top: 1, is_recommend: 1, publish_time: '2026-03-28 10:00:00',
       pans: [{ pan_type: '夸克网盘', url: 'https://pan.quark.cn/s/example1', code: '' }],

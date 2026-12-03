@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <footer class="mt-16 bg-white border-t border-slate-200/80 text-xs text-slate-500 py-10">
     <div class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex flex-col md:flex-row items-center justify-between gap-5">
@@ -6,7 +6,7 @@
           <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-primary-600 to-indigo-400 text-white flex items-center justify-center shadow-sm">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8"/></svg>
           </div>
-          <span class="font-bold text-sm text-slate-800">{{ settings.site_name || '素材工坊' }}</span>
+          <span class="font-bold text-sm text-slate-800">{{ settings.site_name || '静叙集录' }}</span>
           <span class="text-slate-300 hidden sm:inline">|</span>
           <span class="text-slate-500">{{ settings.site_desc || '精选创意素材与效率工具分享，每日更新' }}</span>
         </div>
@@ -18,7 +18,7 @@
         </nav>
       </div>
       <div class="mt-5 pt-5 border-t border-slate-100 text-center text-slate-400 text-[11px]">
-        © {{ new Date().getFullYear() }} {{ settings.site_name || '素材工坊' }} Asset Studio
+        © {{ new Date().getFullYear() }} {{ settings.site_name || '静叙集录' }} Asset Studio
         <span v-if="settings.site_icp" class="ml-3">{{ settings.site_icp }}</span>
       </div>
       <div class="mt-3 max-w-3xl mx-auto px-2 text-center text-slate-400 text-[11px] leading-relaxed">

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="min-h-screen flex flex-col">
     <Header />
     <main class="flex-1 max-w-[1680px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
@@ -495,7 +495,7 @@ async function load() {
     const data = await api.get(`/resources/${route.params.id}`)
     resource.value = data
     comments.value = data.comments || []
-    setPageMeta(`${data.title} - 素材工坊`, data.summary || data.title)
+    setPageMeta(`${data.title} - 静叙集录`, data.summary || data.title)
     if (data._quota && data._quota.enabled) {
       quotaInfo.value = data._quota
     } else {

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="min-h-screen flex flex-col">
     <Header />
     <main class="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -38,7 +38,7 @@ async function loadPage() {
   try {
     page.value = await api.get(`/pages/${route.params.slug}`)
     if (page.value?.title) {
-      setPageMeta(`${page.value.seo_title || page.value.title} - 素材工坊`, page.value.seo_desc || '')
+      setPageMeta(`${page.value.seo_title || page.value.title} - 静叙集录`, page.value.seo_desc || '')
     }
   } catch (e) {
     page.value = null

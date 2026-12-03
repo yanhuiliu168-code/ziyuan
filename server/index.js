@@ -1099,7 +1099,7 @@ async function start() {
   });
 
   app.listen(PORT, () => {
-    console.log(`资源仓库后端 API 已启动: http://localhost:${PORT}`);
+    console.log(`静叙集录后端 API 已启动: http://localhost:${PORT}`);
   });
 }
 

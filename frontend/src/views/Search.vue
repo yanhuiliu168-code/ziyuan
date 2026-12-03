@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="min-h-screen flex flex-col">
     <Header />
     <main class="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -110,7 +110,7 @@ async function doSearch() {
   if (route.query.q !== keyword.value) {
     router.replace({ path: '/search', query: { q: keyword.value } })
   }
-  setPageMeta(`搜索 "${keyword.value}" - 素材工坊`)
+  setPageMeta(`搜索 "${keyword.value}" - 静叙集录`)
   loading.value = true
   try {
     const data = await api.get('/resources/search', { params: { q: keyword.value, page: page.value, page_size: pageSize } })
